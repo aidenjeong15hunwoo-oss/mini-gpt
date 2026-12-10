@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>미니 GPT · 학습 현황</title>
+<style>
+:root{--bg:#efe6d6;--bg2:#f6f0e4;--card:#fbf8f1;--line:#e3d8c4;--ink:#2d2620;--sub:#8a7c6a;--accent:#b4693a;--accent2:#d99a6c;--ok:#5f8a5a;--bad:#b5483a;--shadow:0 1px 2px rgba(80,60,30,.06),0 12px 32px -12px rgba(80,60,30,.18)}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:radial-gradient(1200px 600px at 80% -10%,#f8f1e4 0,transparent 60%),var(--bg);color:var(--ink);font-family:"Pretendard","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;-webkit-font-smoothing:antialiased;display:flex;justify-content:center}
+.wrap{width:100%;max-width:880px;padding:44px 22px 60px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent2));display:grid;place-items:center;color:#fff;font-weight:700;font-size:18px;box-shadow:0 6px 16px -6px rgba(180,105,58,.7)}
+h1{font-family:"Noto Serif KR",Georgia,serif;font-size:22px;margin:0;letter-spacing:-.02em}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--sub)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--sub)}
+.dot.live{background:var(--ok);box-shadow:0 0 0 0 rgba(95,138,90,.6);animation:pulse 1.8s infinite}
+.dot.off{background:var(--bad)}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(95,138,90,0)}100%{box-shadow:0 0 0 0 rgba(95,138,90,0)}}
+.hero{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:36px;box-shadow:var(--shadow);display:grid;grid-template-columns:auto 1fr;gap:36px;align-items:center}
+.ring{position:relative;width:190px;height:190px}
+.ring svg{transform:rotate(-90deg)}
+.ring .tr{stroke:#ece2cf}.ring .fg{stroke:url(#g);stroke-linecap:round;transition:stroke-dashoffset .6s ease}
+.ring .mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring .pct{font-family:"Noto Serif KR",Georgia,serif;font-size:42px;font-weight:700;letter-spacing:-.03em}
+.ring .sm{font-size:12px;color:var(--sub);margin-top:2px}
+.label{font-size:13px;color:var(--sub);letter-spacing:.02em}
+.eta{font-family:"Noto Serif KR",Georgia,serif;font-size:56px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin:6px 0 16px;line-height:1.05}
+.bar{height:10px;background:#ece2cf;border-radius:999px;overflow:hidden}
+.fill{height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:999px;transition:width .6s ease}
+.row{display:flex;justify-content:space-between;color:var(--sub);font-size:13px;margin-top:10px;font-variant-numeric:tabular-nums}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:18px 20px;box-shadow:var(--shadow)}
+.stat .k{font-size:12px;color:var(--sub)}
+.stat b{display:block;font-family:"Noto Serif KR",Georgia,serif;font-size:24px;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:24px;margin-top:16px;box-shadow:var(--shadow)}
+.card h2{font-size:14px;margin:0 0 12px;color:var(--sub);font-weight:600;letter-spacing:.02em}
+#chart{width:100%;height:120px;display:block}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font:13.5px/1.7 "Noto Sans KR",system-ui,sans-serif;margin:0;max-height:200px;overflow:auto;color:#4a4036}
+.cta{display:flex;justify-content:center;margin-top:26px}
+a.btn{display:inline-flex;align-items:center;gap:10px;background:var(--ink);color:#f7f1e6;text-decoration:none;padding:15px 28px;border-radius:999px;font-weight:600;font-size:15px;box-shadow:0 14px 30px -12px rgba(45,38,32,.6);transition:transform .15s,box-shadow .15s}
+a.btn:hover{transform:translateY(-2px);box-shadow:0 18px 34px -12px rgba(45,38,32,.7)}
+@media(max-width:700px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center;padding:28px}.grid{grid-template-columns:repeat(2,1fr)}.eta{font-size:44px}}
+</style></head><body><div class="wrap">
+<header>
+ <div class="brand"><div class="logo">G</div><h1>미니 GPT</h1></div>
+ <div class="pill"><span class="dot" id="dot"></span><span id="phase">연결 중…</span></div>
+</header>
+<section class="hero">
+ <div class="ring">
+  <svg width="190" height="190" viewBox="0 0 190 190"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b4693a"/><stop offset="1" stop-color="#e0a878"/></linearGradient></defs>
+   <circle class="tr" cx="95" cy="95" r="82" fill="none" stroke-width="14"/>
+   <circle class="fg" id="arc" cx="95" cy="95" r="82" fill="none" stroke-width="14" stroke-dasharray="515.2" stroke-dashoffset="515.2"/></svg>
+  <div class="mid"><div class="pct" id="pct">0%</div><div class="sm" id="iters">0 / 0</div></div>
+ </div>
+ <div>
+  <div class="label" id="etalabel">남은 시간</div>
+  <div class="eta" id="eta">--분 --초</div>
+  <div class="bar"><div class="fill" id="fill"></div></div>
+  <div class="row"><span id="elapsedRow">지난 시간 -</span><span id="speedRow">1번에 -</span></div>
+ </div>
+</section>
+<section class="grid">
+ <div class="stat"><div class="k">학습 손실</div><b id="loss">-</b></div>
+ <div class="stat"><div class="k">검증 손실</div><b id="val">-</b></div>
+ <div class="stat"><div class="k">지난 시간</div><b id="elapsed">-</b></div>
+ <div class="stat"><div class="k">1번 학습</div><b id="speed">-</b></div>
+</section>
+<section class="card"><h2>검증 손실 변화</h2><svg id="chart" viewBox="0 0 800 120" preserveAspectRatio="none"></svg></section>
+<section class="card"><h2>지금 모델이 쓴 글</h2><pre id="sample">아직 없어요</pre></section>
+<div class="cta"><a class="btn" href="/playground">💬 플레이그라운드에서 대화하기 →</a></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let last=null,lastAt=0,offline=false,hist=[];
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return (h?h+'시간 ':'')+(m||h?m+'분 ':'')+r+'초';};
+const PH={loading:'준비 중',training:'학습 중',done:'학습 완료',ready:'모델 준비 완료'};
+function chart(){
+ const el=$('chart');if(hist.length<2){el.innerHTML='<text x="400" y="66" text-anchor="middle" fill="#a89a85" font-size="14">검증이 몇 번 쌓이면 그래프가 보여요</text>';return;}
+ const mn=Math.min(...hist),mx=Math.max(...hist),pad=(mx-mn||1)*.15,lo=mn-pad,hi=mx+pad;
+ const pts=hist.map((v,i)=>[i/(hist.length-1)*780+10,110-(v-lo)/(hi-lo)*100]);
+ const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+ el.innerHTML='<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4693a" stop-opacity=".25"/><stop offset="1" stop-color="#b4693a" stop-opacity="0"/></linearGradient></defs><path d="'+d+' L790 120 L10 120Z" fill="url(#a)"/><path d="'+d+'" fill="none" stroke="#b4693a" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>'+pts.map(p=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="3.5" fill="#fbf8f1" stroke="#b4693a" stroke-width="2" vector-effect="non-scaling-stroke"/>').join('');
+}
+function render(){
+ if(!last)return;const s=last,live=s.phase==='training'&&!offline,dt=(Date.now()-lastAt)/1000;
+ if(!offline){$('phase').textContent=PH[s.phase]||s.phase;$('dot').className='dot'+(live?' live':'');}
+ const eta=s.phase==='training'?fmt(live?s.eta-dt:s.eta):(s.phase==='loading'?'--분 --초':'0초');
+ $('eta').textContent=eta;
+ $('etalabel').textContent=s.phase==='training'?'남은 시간':(s.phase==='loading'?'준비 중':'완료');
+ const pct=s.total?Math.min(100,s.iter/s.total*100):(s.phase==='training'?0:100);
+ $('fill').style.width=pct+'%';$('pct').textContent=Math.round(pct)+'%';$('arc').style.strokeDashoffset=515.2*(1-pct/100);
+ $('iters').textContent=s.iter+' / '+s.total+' 번';
+ const el=fmt(live?s.elapsed+dt:s.elapsed);
+ $('elapsed').textContent=el;$('elapsedRow').textContent='지난 시간 '+el;
+ const sp=s.sec_per_iter?s.sec_per_iter.toFixed(2)+'초':'-';
+ $('speed').textContent=sp;$('speedRow').textContent='1번에 '+sp;
+ $('loss').textContent=s.loss!=null?s.loss.toFixed(3):'-';
+ $('val').textContent=s.val!=null?s.val.toFixed(3):'-';
+ if(s.sample)$('sample').textContent=s.sample;
+ document.title=(s.phase==='training'?Math.round(pct)+'% · ':'')+'미니 GPT 학습';
+}
+async function poll(){
+ try{const r=await fetch('/status',{cache:'no-store'});last=await r.json();lastAt=Date.now();offline=false;
+  if(last.val!=null&&(hist.length===0||hist[hist.length-1]!==last.val)){hist.push(last.val);if(hist.length>60)hist.shift();chart();}}
+ catch(e){offline=true;$('phase').textContent='서버와 연결이 끊겼어요';$('dot').className='dot off';}
+}
+chart();poll();setInterval(poll,2000);setInterval(render,250);
+</script></body></html>
