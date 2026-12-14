@@ -305,6 +305,11 @@ def _poly_calc(op, e):
     return s + (" + C" if op == "integral" else "")
 
 
+_SUPMAP = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
+def _to_sup(t):
+    import re as _r
+    return _r.sub(r"\^(-?\d+)", lambda m: m.group(1).translate(_SUPMAP), t)
+
 def calculus_answer(q):
     """미분/적분 질문이면 계산해서 '...이에요.' 로 답해요. 아니면 None."""
     try:
@@ -339,7 +344,7 @@ def calculus_answer(q):
             ans = None
     if ans is None and simple:
         ans = _poly_calc(op, e)
-    return f"{ans}이에요." if ans else None
+    return f"{_to_sup(ans)}이에요." if ans else None
 
 
 def calc_answer(q):
