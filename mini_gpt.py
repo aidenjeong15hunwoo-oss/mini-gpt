@@ -219,6 +219,8 @@ def _norm_expr(s):
     s = _re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + "".join(_SUP[c] for c in m.group(0)), s)
     import unicodedata as _ud
     s = _ud.normalize("NFKC", s)
+    s = _re.sub(r"\barc(sin|cos|tan)\b", r"a\1", s)
+    s = _re.sub(r"\bln\b", "log", s)
     s = s.replace("**", "^").replace("×", "*").replace("·", "*").replace("−", "-").replace("X", "x")
     return s
 
@@ -339,14 +341,17 @@ def calculus_answer(q):
     op, e, simple = pr
     ans = None
     url = os.environ.get("CALC_API_URL", "").strip()
-    if url:  # 미적분 사이트 API: POST {"op":"diff"|"integral","expr":"x^3","q":원문} -> {"answer":"3x^2"}
+    key = os.environ.get("CALC_API_KEY", "").strip()
+    if url:  # 미적분 사이트 API: POST {"op":"diff"|"integrate","expr":"x^3"} + Authorization: Bearer 키 -> {"ok","understood","result",...}
         try:
             import json as _j, urllib.request as _u
-            req = _u.Request(url, data=_j.dumps({"op": op, "expr": e, "q": q}).encode("utf-8"),
-                             headers={"Content-Type": "application/json"})
-            with _u.urlopen(req, timeout=5) as r:
-                a = _j.loads(r.read().decode("utf-8")).get("answer")
-            if a: ans = str(a)
+            hd = {"Content-Type": "application/json"}
+            if key: hd["Authorization"] = "Bearer " + key
+            req = _u.Request(url, data=_j.dumps({"op": "diff" if op == "diff" else "integrate", "expr": e}).encode("utf-8"), headers=hd)
+            with _u.urlopen(req, timeout=8) as r:
+                js = _j.loads(r.read().decode("utf-8"))
+            a = js.get("result") if js.get("ok", True) else None
+            if a: ans = _clean_math(str(a), op)
         except Exception:
             ans = None
     if ans is None:
@@ -356,11 +361,7 @@ def calculus_answer(q):
             x = _sp.Symbol("x")
             ex = parse_expr(e, transformations=standard_transformations + (implicit_multiplication_application, convert_xor, rationalize), local_dict={"x": x})
             res = _sp.diff(ex, x) if op == "diff" else _sp.integrate(ex, x)
-            s = str(res).replace("**", "^")
-            s = _re.sub(r"(?<=\d)\*(?=[a-zA-Z(])", "", s)
-            s = _re.sub(r"\*(?=\()", "", s).replace("*", " ")
-            s = _re.sub(r"\batan\b", "arctan", s); s = _re.sub(r"\basin\b", "arcsin", s); s = _re.sub(r"\bacos\b", "arccos", s)
-            ans = s + (" + C" if op == "integral" else "")
+            ans = _clean_math(str(res), op)
         except Exception:
             ans = None
     if ans is None and simple:
@@ -368,10 +369,51 @@ def calculus_answer(q):
     return f"{_to_sup(ans)}이에요." if ans else None
 
 
+def _clean_math(s, op):
+    s = s.replace("**", "^")
+    s = _re.sub(r"(?<=\d)\*(?=[a-zA-Z(])", "", s)
+    s = _re.sub(r"\*(?=\()", "", s).replace("*", " ")
+    s = _re.sub(r"\batan\b", "arctan", s); s = _re.sub(r"\basin\b", "arcsin", s); s = _re.sub(r"\bacos\b", "arccos", s)
+    s = _re.sub(r"\s*\+\s*C\s*$", "", s)
+    return s + (" + C" if op == "integral" else "")
+
+
+def _math_equal(a, b):
+    """두 식이 같은지(적분은 상수 차이 무시) 확인. 확인 못 하면 None."""
+    try:
+        import sympy as _sp
+        from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application, convert_xor, rationalize
+        tr = standard_transformations + (implicit_multiplication_application, convert_xor, rationalize)
+        def P(t):
+            t = _norm_expr(t.replace("이에요.", "").replace("예요.", ""))
+            t = _re.sub(r"\s*\+\s*C\s*$", "", t.strip())
+            t = _re.sub(r"\barc(sin|cos|tan)\b", r"a\1", t)
+            return parse_expr(t, transformations=tr, local_dict={"x": _sp.Symbol("x")})
+        d = _sp.simplify(P(a) - P(b))
+        return _sp.Symbol("x") not in d.free_symbols
+    except Exception:
+        return None
+
+
+def verify_calculus(q, model_ans):
+    """모델 답을 미적분 계산기(API → sympy)로 검산해요. 틀리면 계산기 답으로 바꿔요."""
+    try:
+        pr = _calculus_parse(q)
+    except Exception:
+        pr = None
+    if pr is None: return model_ans
+    try:
+        ref = calculus_answer(q)
+    except Exception:
+        ref = None
+    if not ref: return model_ans
+    eq = _math_equal(model_ans, ref)
+    return model_ans if eq else ref
+
+
 def calc_answer(q):
     """간단한 산수는 계산기로 정확하게 답해요. 산수가 아니면 None."""
-    c0 = calculus_answer(q)
-    if c0 is not None: return c0
+    # 미적분 계산기는 꺼 둠 (모델이 직접 답해요). 다시 켜려면 calculus_answer(q) 호출을 되살리세요.
     t = q.strip()
     mf = _re.fullmatch(r"\s*(\d{1,6})\s*(?:팩토리얼|팩토리알|!)\s*(?:은|는|이|가|을|를|얼마|몇|야|이야|일까|인가요|계산|해줘|해 줘|답|=|\?|요|\.|\s)*", t)
     if mf:
@@ -668,6 +710,9 @@ class WebApp:
         c = calc_answer(q)
         if c is not None:
             return c
+        return verify_calculus(q, self._model_ask(q))
+
+    def _model_ask(self, q):
         if self.answer_fn is not None:  # v2(minigpt2.py)는 자기 방식으로 답해요
             with self.lock:
                 return self.answer_fn(q)
