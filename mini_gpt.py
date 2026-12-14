@@ -710,7 +710,14 @@ class WebApp:
         c = calc_answer(q)
         if c is not None:
             return c
-        return verify_calculus(q, self._model_ask(q))
+        # 미분/적분 질문은 계산기(API → sympy → 내장)가 바로 답하고 모델은 건너뛰어요. 계산을 못 하면 모델이 답해요.
+        try:
+            r = calculus_answer(q)
+        except Exception:
+            r = None
+        if r:
+            return r
+        return self._model_ask(q)
 
     def _model_ask(self, q):
         if self.answer_fn is not None:  # v2(minigpt2.py)는 자기 방식으로 답해요
