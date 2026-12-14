@@ -190,8 +190,162 @@ def _fmt_frac(f):
     return ("-" if neg else "") + str(ip) + ("." + d if d else "")
 
 
+# ------------------------------------------------------------------ 미적분 질문 (미분/도함수/적분)
+# 질문 표현이 달라도(띄어쓰기, 말끝, x³ / x**3 ...) 식을 뽑아서 계산해요.
+# 계산 순서: 1) 환경변수 CALC_API_URL (미적분 사이트 API) 2) sympy가 있으면 sympy 3) 내장 다항식 계산기
+_SUP = {"⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9"}
+
+
+def _norm_expr(s):
+    s = _re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + "".join(_SUP[c] for c in m.group(0)), s)
+    import unicodedata as _ud
+    s = _ud.normalize("NFKC", s)
+    s = s.replace("**", "^").replace("×", "*").replace("·", "*").replace("−", "-").replace("X", "x")
+    return s
+
+
+def _calculus_parse(q):
+    """질문에서 (연산, 식)을 뽑아요. 못 뽑으면 None."""
+    t = _norm_expr(q)
+    kws = _re.findall(r"미분|도함수|적분", t)
+    if not kws or len(set(kws)) > 1 or "미적분" in t:
+        return None
+    op = "integral" if kws[0] == "적분" else "diff"
+    m = _re.search(r"미분|도함수|적분", t)
+    before, after = t[:m.start()], t[m.end():]
+    pat = r"[0-9a-z+\-*/^().\s]+"
+    def pick(text):
+        text = _re.sub(r"(f|y)\s*\(?\s*x?\s*\)?\s*=", " ", text)
+        text = _re.sub(r"d\s*/\s*dx", " ", text)
+        text = _re.sub(r"x\s*(로|에\s*대해서?|에\s*대한|에\s*관해서?)", " ", text)
+        runs = [r.strip() for r in _re.findall(pat, text) if _re.search(r"[0-9x]", r)]
+        runs = [r for r in runs if _re.search(r"[0-9x]", r)]
+        return runs[-1] if runs else None
+    e = pick(before)
+    if e is None:
+        a = _re.sub(r"^[가-힣\s:,]+", "", after)
+        mm = _re.match(pat, a)
+        e = mm.group(0).strip() if mm else None
+    if not e or "x" not in e:
+        return None
+    e = _re.sub(r"\s+", "", e)
+    if _re.search(r"[a-wyz]", e):  # 함수 이름(sin 등) 또는 다른 문자는 sympy/API만 처리
+        e_ok = False
+    else:
+        e_ok = True
+    return op, e, e_ok
+
+
+def _poly_calc(op, e):
+    toks = _re.findall(r"\d+\.\d+|\d+|x|[+\-*/^()]", e)
+    if "".join(toks) != e: return None
+    out = []
+    for i, tk in enumerate(toks):
+        if out and (out[-1][-1:].isdigit() or out[-1] in ("x", ")")) and (tk[:1].isdigit() or tk in ("x", "(")):
+            out.append("*")
+        out.append(tk)
+    py = "".join(out).replace("^", "**")
+    P = dict  # {지수: Fraction}
+    def padd(a, b, sg=1):
+        r = dict(a)
+        for k, v in b.items():
+            r[k] = r.get(k, 0) + sg * v
+            if r[k] == 0: del r[k]
+        return r
+    def pmul(a, b):
+        r = {}
+        for k1, v1 in a.items():
+            for k2, v2 in b.items():
+                r[k1 + k2] = r.get(k1 + k2, 0) + v1 * v2
+        return {k: v for k, v in r.items() if v != 0}
+    def ev(n):
+        if isinstance(n, _ast.Expression): return ev(n.body)
+        if isinstance(n, _ast.Constant) and isinstance(n.value, (int, float)):
+            v = _Fr(repr(n.value)); return {0: v} if v != 0 else {}
+        if isinstance(n, _ast.Name) and n.id == "x": return {1: _Fr(1)}
+        if isinstance(n, _ast.UnaryOp) and isinstance(n.op, _ast.USub): return padd({}, ev(n.operand), -1)
+        if isinstance(n, _ast.UnaryOp) and isinstance(n.op, _ast.UAdd): return ev(n.operand)
+        if isinstance(n, _ast.BinOp):
+            a, b = ev(n.left), ev(n.right)
+            if isinstance(n.op, _ast.Add): return padd(a, b)
+            if isinstance(n.op, _ast.Sub): return padd(a, b, -1)
+            if isinstance(n.op, _ast.Mult): return pmul(a, b)
+            if isinstance(n.op, _ast.Div):
+                if set(b) != {0}: raise ValueError
+                return {k: v / b[0] for k, v in a.items()}
+            if isinstance(n.op, _ast.Pow):
+                if set(b) != {0} or b[0].denominator != 1 or not (0 <= b[0] <= 20): raise ValueError
+                r = {0: _Fr(1)}
+                for _ in range(int(b[0])): r = pmul(r, a)
+                return r
+        raise ValueError
+    try:
+        p = ev(_ast.parse(py, mode="eval"))
+    except Exception:
+        return None
+    r = {}
+    for k, v in p.items():
+        if op == "diff":
+            if k > 0: r[k - 1] = r.get(k - 1, 0) + v * k
+        else:
+            r[k + 1] = r.get(k + 1, 0) + v / (k + 1)
+    r = {k: v for k, v in r.items() if v != 0}
+    if not r: return "0" if op == "diff" else "C"
+    parts = []
+    for k in sorted(r, reverse=True):
+        c = r[k]; sg = "-" if c < 0 else "+"; c = abs(c)
+        xs = "" if k == 0 else ("x" if k == 1 else f"x^{k}")
+        if k == 0: body = str(c.numerator) + (f"/{c.denominator}" if c.denominator != 1 else "")
+        else:
+            num = "" if c.numerator == 1 else str(c.numerator)
+            body = num + xs + (f"/{c.denominator}" if c.denominator != 1 else "")
+        parts.append((sg, body))
+    s = ("-" if parts[0][0] == "-" else "") + parts[0][1]
+    for sg, body in parts[1:]: s += f" {sg} {body}"
+    return s + (" + C" if op == "integral" else "")
+
+
+def calculus_answer(q):
+    """미분/적분 질문이면 계산해서 '...이에요.' 로 답해요. 아니면 None."""
+    try:
+        pr = _calculus_parse(q)
+    except Exception:
+        return None
+    if pr is None: return None
+    op, e, simple = pr
+    ans = None
+    url = os.environ.get("CALC_API_URL", "").strip()
+    if url:  # 미적분 사이트 API: POST {"op":"diff"|"integral","expr":"x^3","q":원문} -> {"answer":"3x^2"}
+        try:
+            import json as _j, urllib.request as _u
+            req = _u.Request(url, data=_j.dumps({"op": op, "expr": e, "q": q}).encode("utf-8"),
+                             headers={"Content-Type": "application/json"})
+            with _u.urlopen(req, timeout=5) as r:
+                a = _j.loads(r.read().decode("utf-8")).get("answer")
+            if a: ans = str(a)
+        except Exception:
+            ans = None
+    if ans is None:
+        try:
+            import sympy as _sp
+            from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application, convert_xor, rationalize
+            x = _sp.Symbol("x")
+            ex = parse_expr(e, transformations=standard_transformations + (implicit_multiplication_application, convert_xor, rationalize), local_dict={"x": x})
+            res = _sp.diff(ex, x) if op == "diff" else _sp.integrate(ex, x)
+            s = str(res).replace("**", "^")
+            s = _re.sub(r"(?<=\d)\*(?=[a-zA-Z(])", "", s)
+            ans = s + (" + C" if op == "integral" else "")
+        except Exception:
+            ans = None
+    if ans is None and simple:
+        ans = _poly_calc(op, e)
+    return f"{ans}이에요." if ans else None
+
+
 def calc_answer(q):
     """간단한 산수는 계산기로 정확하게 답해요. 산수가 아니면 None."""
+    c0 = calculus_answer(q)
+    if c0 is not None: return c0
     t = q.strip()
     mf = _re.fullmatch(r"\s*(\d{1,6})\s*(?:팩토리얼|팩토리알|!)\s*(?:은|는|이|가|을|를|얼마|몇|야|이야|일까|인가요|계산|해줘|해 줘|답|=|\?|요|\.|\s)*", t)
     if mf:
