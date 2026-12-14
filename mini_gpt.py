@@ -196,7 +196,26 @@ def _fmt_frac(f):
 _SUP = {"⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9"}
 
 
+def _latex_to_plain(s):
+    """LaTeX 식($\\frac{d}{dx}...$)을 일반 식으로 바꿔요."""
+    if "\\" not in s and "$" not in s: return s
+    s = s.replace("$", " ")
+    s = _re.sub(r"\\int\b|\\,?\s*dx\b", " ", s)
+    s = _re.sub(r"\\frac\s*\{\s*d\s*\}\s*\{\s*dx\s*\}", " ", s)
+    for _ in range(4):
+        s = _re.sub(r"\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}", r"((\1)/(\2))", s)
+        s = _re.sub(r"\\sqrt\s*\{([^{}]*)\}", r"sqrt(\1)", s)
+    s = _re.sub(r"\\(left|right|big|Big)\b", "", s)
+    s = _re.sub(r"\\[,;:! ]", " ", s)
+    s = s.replace("\\cdot", "*").replace("\\times", "*").replace("\\pi", "pi")
+    s = s.replace("\\arctan", "atan").replace("\\arcsin", "asin").replace("\\arccos", "acos").replace("\\ln", "log")
+    s = _re.sub(r"\\(sin|cos|tan|sec|csc|cot|sinh|cosh|tanh|exp|log)\b", r"\1", s)
+    s = s.replace("{", "(").replace("}", ")").replace("[", "(").replace("]", ")")
+    return s
+
+
 def _norm_expr(s):
+    s = _latex_to_plain(s)
     s = _re.sub("[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + "".join(_SUP[c] for c in m.group(0)), s)
     import unicodedata as _ud
     s = _ud.normalize("NFKC", s)
@@ -339,6 +358,8 @@ def calculus_answer(q):
             res = _sp.diff(ex, x) if op == "diff" else _sp.integrate(ex, x)
             s = str(res).replace("**", "^")
             s = _re.sub(r"(?<=\d)\*(?=[a-zA-Z(])", "", s)
+            s = _re.sub(r"\*(?=\()", "", s).replace("*", " ")
+            s = _re.sub(r"\batan\b", "arctan", s); s = _re.sub(r"\basin\b", "arcsin", s); s = _re.sub(r"\bacos\b", "arccos", s)
             ans = s + (" + C" if op == "integral" else "")
         except Exception:
             ans = None
